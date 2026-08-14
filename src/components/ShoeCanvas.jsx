@@ -6,38 +6,38 @@ import * as THREE from 'three'
 function ShoeModel({ colors, scrollProgress, isMobile }) {
   const { scene } = useGLTF('/shoe-opt.glb')
   const groupRef = useRef()
-  const clonedMaterialsRef = useRef([])
 
-  // Apply colors dynamically to scene materials with proper disposal
-  useLayoutEffect(() => {
-    clonedMaterialsRef.current.forEach((mat) => mat.dispose())
-    clonedMaterialsRef.current = []
-
-    scene.traverse((child) => {
+  // Clone scene and materials once to avoid mutating global GLTF cache or disposing active materials
+  const clonedScene = React.useMemo(() => {
+    const cloned = scene.clone(true)
+    cloned.traverse((child) => {
       if (child.isMesh && child.material) {
-        const newMat = child.material.clone()
-        clonedMaterialsRef.current.push(newMat)
-        child.material = newMat
-        const matName = (newMat.name || child.name || '').toLowerCase()
-
-        if (matName.includes('lace') || matName.includes('string')) {
-          newMat.color.set(colors.laces)
-        } else if (matName.includes('sole') || matName.includes('bottom') || matName.includes('rubber')) {
-          newMat.color.set(colors.sole)
-        } else if (matName.includes('logo') || matName.includes('tag') || matName.includes('stripe')) {
-          newMat.color.set(colors.details)
-        } else {
-          newMat.color.set(colors.mesh)
-        }
-        newMat.needsUpdate = true
+        child.material = child.material.clone()
       }
     })
+    return cloned
+  }, [scene])
 
-    return () => {
-      clonedMaterialsRef.current.forEach((mat) => mat.dispose())
-      clonedMaterialsRef.current = []
-    }
-  }, [scene, colors])
+  // Update colors on cloned materials without recreating or disposing live materials
+  useLayoutEffect(() => {
+    clonedScene.traverse((child) => {
+      if (child.isMesh && child.material) {
+        const mat = child.material
+        const matName = (mat.name || child.name || '').toLowerCase()
+
+        if (matName.includes('lace') || matName.includes('string')) {
+          mat.color.set(colors.laces)
+        } else if (matName.includes('sole') || matName.includes('bottom') || matName.includes('rubber')) {
+          mat.color.set(colors.sole)
+        } else if (matName.includes('logo') || matName.includes('tag') || matName.includes('stripe')) {
+          mat.color.set(colors.details)
+        } else {
+          mat.color.set(colors.mesh)
+        }
+        mat.needsUpdate = true
+      }
+    })
+  }, [clonedScene, colors])
 
   // Continuous frame updates based on scroll
   useFrame(() => {
@@ -96,7 +96,7 @@ function ShoeModel({ colors, scrollProgress, isMobile }) {
       </mesh>
 
       {/* The actual Shoe GLTF model - scaled prominent and clear */}
-      <primitive object={scene} scale={1.25} position={[0, -0.1, 0]} />
+      <primitive object={clonedScene} scale={1.25} position={[0, -0.1, 0]} />
     </group>
   )
 }
